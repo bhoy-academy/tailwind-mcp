@@ -1,0 +1,10 @@
+{
+  "name": "tailwind-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Netlify-hosted MCP for the Tailwind Public API (up to 4 logins).",
+  "type": "module",
+  "devDependencies": {
+    "@netlify/functions": "^3.0.0"
+  }
+}
