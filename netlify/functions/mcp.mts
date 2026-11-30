@@ -7,10 +7,10 @@
 const SERVER_INFO = { name: "tailwind-mcp", version: "1.0.0" };
 const API_BASE = "https://api-v1.tailwind.ai";
 
-// One env var per Tailwind login: TAILWIND_API_<LABEL> = API key (tw_pk_...)
-// e.g. TAILWIND_API_SLC, TAILWIND_API_CMP. The label is what Claude picks from.
+// One env var per Tailwind login: <LABEL>_TAILWIND_API (or TAILWIND_API_<LABEL>)
+// = API key (tw_pk_...). e.g. SLC_TAILWIND_API. The label is what Claude picks from.
 // Key comes from Tailwind > Settings > Integrations > Tailwind API.
-const PREFIX = "TAILWIND_API_";
+const LOGIN_VAR = /^(?:TAILWIND_API_(.+)|(.+)_TAILWIND_API)$/;
 // ----------------------------------------------------------------------------
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -30,13 +30,13 @@ function allEnv(): Record<string, string> {
 }
 function logins(): Login[] {
   return Object.entries(allEnv())
-    .filter(([k, v]) => k.startsWith(PREFIX) && k.length > PREFIX.length && v && String(v).trim())
-    .map(([k, v]) => ({ label: k.slice(PREFIX.length), key: String(v).trim() }))
+    .filter(([k, v]) => LOGIN_VAR.test(k) && v && String(v).trim())
+    .map(([k, v]) => { const m = k.match(LOGIN_VAR)!; return { label: m[1] || m[2], key: String(v).trim() }; })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 function pickLogin(name?: string): Login | { error: string } {
   const all = logins();
-  if (!all.length) return { error: `No ${PREFIX}<LABEL> env vars are set.` };
+  if (!all.length) return { error: "No <LABEL>_TAILWIND_API env vars are set." };
   if (!name) {
     if (all.length === 1) return all[0];
     return { error: `Specify login. Options: ${all.map((l) => l.label).join(", ")}` };

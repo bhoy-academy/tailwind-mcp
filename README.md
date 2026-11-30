@@ -7,15 +7,16 @@ Deploys automatically from GitHub (`main`) to Netlify project `academy-tailwind-
 
 ## Env vars (Netlify > Project configuration > Environment variables)
 
-One var per Tailwind login. The part after `TAILWIND_API_` is the label Claude uses.
+One var per Tailwind login. The part before `_TAILWIND_API` is the label Claude uses.
+(`TAILWIND_API_<LABEL>` also works.)
 
-- TAILWIND_API_SLC
-- TAILWIND_API_CMP
-- TAILWIND_API_TM
-- TAILWIND_API_CWK
+- SLC_TAILWIND_API
+- CMP_TAILWIND_API
+- TM_TAILWIND_API
+- CWK_TAILWIND_API
 
 Value = API key (`tw_pk_...`) from Tailwind > Settings > Integrations > Tailwind API.
-Add a login later by adding another TAILWIND_API_<LABEL> and redeploying. No code change.
+Add a login later by adding another <LABEL>_TAILWIND_API and redeploying. No code change.
 
 After changing env vars, redeploy (Deploys > Trigger deploy > Clear cache and deploy site).
 No MCP_SHARED_SECRET: it breaks Claude connector registration.
