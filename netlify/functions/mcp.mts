@@ -7,11 +7,10 @@
 const SERVER_INFO = { name: "tailwind-mcp", version: "1.0.0" };
 const API_BASE = "https://api-v1.tailwind.ai";
 
-// Up to 4 Tailwind logins. Each login = one Tailwind organization = one API key.
-// TAILWIND_KEY_n   : API key (tw_pk_...) from Tailwind > Settings > Integrations > Tailwind API
-// TAILWIND_LABEL_n : short name Claude uses to pick the login (e.g. "SLC")
-const SLOTS = [1, 2, 3, 4];
-const REQUIRED_ENV = SLOTS.flatMap((n) => [`TAILWIND_KEY_${n}`, `TAILWIND_LABEL_${n}`]);
+// One env var per Tailwind login: TAILWIND_API_<LABEL> = API key (tw_pk_...)
+// e.g. TAILWIND_API_SLC, TAILWIND_API_CMP. The label is what Claude picks from.
+// Key comes from Tailwind > Settings > Integrations > Tailwind API.
+const PREFIX = "TAILWIND_API_";
 // ----------------------------------------------------------------------------
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -23,25 +22,27 @@ function env(key: string): string | undefined {
   return typeof v === "string" ? v.trim() : v;
 }
 
-type Login = { slot: number; label: string; key: string };
+type Login = { label: string; key: string };
+function allEnv(): Record<string, string> {
+  // @ts-ignore Netlify global exists at runtime
+  const n = (globalThis as any).Netlify?.env?.toObject?.() || {};
+  return { ...((globalThis as any).process?.env || {}), ...n };
+}
 function logins(): Login[] {
-  const out: Login[] = [];
-  for (const n of SLOTS) {
-    const key = env(`TAILWIND_KEY_${n}`);
-    if (!key) continue;
-    out.push({ slot: n, label: env(`TAILWIND_LABEL_${n}`) || `login${n}`, key });
-  }
-  return out;
+  return Object.entries(allEnv())
+    .filter(([k, v]) => k.startsWith(PREFIX) && k.length > PREFIX.length && v && String(v).trim())
+    .map(([k, v]) => ({ label: k.slice(PREFIX.length), key: String(v).trim() }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 function pickLogin(name?: string): Login | { error: string } {
   const all = logins();
-  if (!all.length) return { error: "No TAILWIND_KEY_n env vars are set." };
+  if (!all.length) return { error: `No ${PREFIX}<LABEL> env vars are set.` };
   if (!name) {
     if (all.length === 1) return all[0];
     return { error: `Specify login. Options: ${all.map((l) => l.label).join(", ")}` };
   }
   const q = String(name).trim().toLowerCase();
-  const hit = all.find((l) => l.label.toLowerCase() === q || String(l.slot) === q);
+  const hit = all.find((l) => l.label.toLowerCase() === q);
   return hit || { error: `Unknown login "${name}". Options: ${all.map((l) => l.label).join(", ")}` };
 }
 
@@ -111,7 +112,7 @@ const TOOLS: Record<string, Tool> = {
       description: "List the Tailwind logins this server holds keys for. Call first if unsure which login to use.",
       inputSchema: { type: "object", properties: {} },
     }),
-    run: async () => ({ logins: logins().map((l) => ({ slot: l.slot, label: l.label })) }),
+    run: async () => ({ logins: logins().map((l) => l.label) }),
   },
   tailwind_list_accounts: tool("tailwind_list_accounts",
     "List Pinterest accounts (accountIds) connected under a Tailwind login.", {}, [],
@@ -216,7 +217,6 @@ function pathTokenOk(req: Request, context?: any): boolean {
 export default async (req: Request, context?: any) => {
   if (req.method === "GET") {
     const envStatus: Record<string, boolean> = {};
-    for (const k of REQUIRED_ENV) envStatus[k] = !!env(k);
     const loginLabels = logins().map((l) => l.label);
     envStatus["MCP_PATH_TOKEN"] = !!env("MCP_PATH_TOKEN");
     envStatus["MCP_SHARED_SECRET"] = !!env("MCP_SHARED_SECRET");
@@ -227,6 +227,9 @@ export default async (req: Request, context?: any) => {
       tools: Object.keys(TOOLS),
       logins: loginLabels,
       env: envStatus,
+      // Keep this block: when a gate 401s, it distinguishes a code/routing bug
+      // from a mismatched env-var value in one request. A secret showing `true`
+      // above only means it is PRESENT, not that it is the right string.
       diagnostics: {
         observedPathname: (() => { try { return new URL(req.url).pathname; } catch { return null; } })(),
         routeParams: context?.params ?? null,
